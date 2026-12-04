@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="es"><head>
-<!-- VERSIÓN V7b.1 · 04/12/2026 · piezas de la avería según la ubicación: externas o internas (catálogos del SQL 140) · V7b · extras de la solicitud guiados por el botón central («¿El vehículo tiene …?»: Sí con foto o No con motivo) con corrección de lo declarado y extras no declarados; averías con foto con la grilla de la base (ubicación, pieza del tipo, tipo de daño, gravedad, superficie…); todo se envía en «grillas», como lo une la base -->
+<!-- VERSIÓN V7c · 04/12/2026 · video de 360° como paso del formulario (SQL 141 · DEC-346): se pide si su casilla de la modalidad está marcada; se graba en la app (hasta 60 s), se guarda sin señal y se sube como evidencia «video_360» -->
+<!-- V7b.1 · 04/12/2026 · piezas de la avería según la ubicación: externas o internas (catálogos del SQL 140) · V7b · extras de la solicitud guiados por el botón central («¿El vehículo tiene …?»: Sí con foto o No con motivo) con corrección de lo declarado y extras no declarados; averías con foto con la grilla de la base (ubicación, pieza del tipo, tipo de daño, gravedad, superficie…); todo se envía en «grillas», como lo une la base -->
 <!-- V7a · 03/12/2026 · tipos, recorrido de cada tipo, mapa, siluetas (camión) y formulario y versión reales desde la base (inspector_plantilla, SQL 137 · DEC-343); sin señal, lo guardado; sin plantilla de la base, la local de siempre --><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
@@ -138,6 +139,7 @@ function planCompacta(d){const R=(d.riesgos||[]).map(r=>{const rec=r.recorridos|
   return {riesgo:r.riesgo,formulario:r.formulario||'Vehículos livianos',version:r.version!=null?String(r.version):'',tipos:(r.tipos||[]).map(t=>({id:t.id,nombre:t.nombre||t.id})),recorridos:rec,
    pasos:(r.pasos||[]).filter(p=>ids.has(p.id)).map(p=>({id:p.id,name:p.name,guide:p.guide,group:p.group,feedsX:p.feedsX,feeds:p.feeds})),mapa:r.mapa||null,
    grillas:(()=>{const g={};(r.secs||[]).forEach(sc=>(sc.fields||[]).forEach(f=>{if(f&&f.type==='Grilla'&&Array.isArray(f.colsT)&&f.colsT.length){if(/^(veh_extras|em_implementos)$/.test(f.key))g.extras={key:f.key,cols:f.colsT};if(/^(veh_averias|em_averias)$/.test(f.key))g.averias={key:f.key,cols:f.colsT};}}));return g;})()};});
+  const mod=/virtual/i.test(d.modalidad||'')?'V':'P';(d.riesgos||[]).forEach((r,i)=>{const vp=(r.pasos||[]).find(p=>p&&(p.id==='video_360'||(p.guia&&p.guia.tipo==='video')));R[i].video=vp&&vp.req&&vp.req[mod]?{nombre:vp.name||'Video 360°',ayuda:(vp.auto||{}).ayuda||''}:null;});   /* V7c: video de 360° si su casilla de la modalidad está marcada */
   return {modalidad:d.modalidad||'Presencial',riesgos:R,t:Date.now()};}
 function plInfo(i){return i?{nombre:i.nombre,version:i.version}:null;}   /* al enviar: formulario y versión reales (no el mapa) */
 function ridDe(v){return (v&&v.__rid)||(multi(v)&&v.vehSel)||(v&&v.bienes&&v.bienes[0]&&v.bienes[0].id)||null;}
@@ -220,6 +222,29 @@ function grillasEnvioI(v,F){const out={},GR=grDe(v);if(GR.extras&&Array.isArray(
  if(GR.averias&&Array.isArray(F.av)){const C=GR.averias.cols,k=re=>colK(C,re),M=[[/^ubicacion/,'ubicacion'],[/^pieza/,'pieza'],[/^tipo/,'tipo'],[/^profundidad/,'profundidad'],[/^gravedad/,'gravedad'],[/^superficie/,'superficie'],[/^preexistente/,'preexistente'],[/^observacion/,'observacion']],kEs=k(/^estado/);
   out[GR.averias.key]=F.av.filter(a=>a.pieza&&a.tipo&&a.gravedad).map(a=>{const r={};M.forEach(([re,p])=>{const kk=k(re);if(kk&&a[p]!==''&&a[p]!=null)r[kk]=a[p];});if(kEs)r[kEs]='Agregado a mano';if(v.fotos[a.id])r.foto=a.id;return r;});}
  return out;}
+
+/* ====== V7c · Video de 360° como paso del formulario (SQL 141 · DEC-346): se pide si su casilla de la modalidad está marcada ====== */
+function videoDe(v){const R=v&&pbDe(v.id,ridDe(v));return (R&&R.video)||null;}
+function vidPaso(){return 'video_360';}
+function videoCard(v){const V=videoDe(v);if(!V)return '';const f=v.fotos[vidPaso()];
+ return '<div class="card" id="sec-video" style="margin-top:10px"><div style="display:flex;gap:10px;align-items:center"><span class="ph" style="width:40px;height:40px;border-radius:12px;background:#eef5fd;display:grid;place-items:center">🎥</span><div style="flex:1"><b>'+esc(V.nombre)+'</b><div class="mut sm">'+(f?'Grabado · '+(f.seg||0)+' s · '+((f.bytes||0)/1048576).toFixed(1)+' MB':'Falta · '+esc(V.ayuda||'Una vuelta completa alrededor del bien, con el celular horizontal.'))+'</div></div>'+(f?'<span class="chip c-a">✓</span>':'')+'</div>'+
+  '<button class="btn '+(f?'btn2':'')+'" style="margin-top:8px" onclick="grabarVideo()">'+(f?'Repetir el video':'Grabar el video de 360°')+'</button></div>';}
+let vidAbierto=false;
+async function grabarVideo(){if(vidAbierto)return;const v=VA();if(!v||!videoDe(v))return;if(!window.MediaRecorder){toast('Este celular no permite grabar video desde la app');return;}vidAbierto=true;
+ const MAXS=60,div=document.createElement('div');div.className='cam';div.innerHTML='<video playsinline muted autoplay></video><div class="ov"><div class="cTop"><button class="cBack" id="vx">‹ Volver</button><b>Video de 360°</b><span id="vt"></span></div><div class="cMsg" id="vmsg">Camina alrededor del bien a unos 2 pasos, con el celular horizontal, sin cortar.</div><button class="cShot" id="vrec" aria-label="Grabar"></button></div>';
+ document.body.appendChild(div);const vid=div.querySelector('video'),msg=div.querySelector('#vmsg'),bt=div.querySelector('#vrec'),tt=div.querySelector('#vt');let st=null,rec=null,partes=[],t0=0,tick=null;
+ const cerrar=()=>{try{if(rec&&rec.state!=='inactive')rec.stop();}catch(e){}if(st)st.getTracks().forEach(t=>t.stop());clearInterval(tick);div.remove();vidAbierto=false;};
+ div.querySelector('#vx').onclick=cerrar;
+ try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});vid.srcObject=st;}catch(e){cerrar();toast('No se pudo abrir la cámara');return;}
+ const tipo=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(x))||'';
+ bt.onclick=()=>{if(!rec){partes=[];rec=new MediaRecorder(st,tipo?{mimeType:tipo,videoBitsPerSecond:1600000}:{videoBitsPerSecond:1600000});rec.ondataavailable=e=>{if(e.data&&e.data.size)partes.push(e.data);};
+   rec.onstop=async()=>{clearInterval(tick);const seg=Math.round((Date.now()-t0)/1000),blob=new Blob(partes,{type:(rec.mimeType||tipo||'video/webm').split(';')[0]});if(st)st.getTracks().forEach(t=>t.stop());div.remove();vidAbierto=false;
+    if(seg<8){toast('El video es muy corto: graba una vuelta completa (al menos 15 segundos)');return;}await guardarVideo(v,blob,seg);};
+   rec.start(1000);t0=Date.now();bt.classList.add('rec');msg.textContent='Grabando… toca de nuevo para terminar';tick=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);tt.textContent=s+' s / '+MAXS+' s';if(s>=MAXS)rec.stop();},500);}
+  else if(rec.state==='recording')rec.stop();};}
+async function guardarVideo(v,blob,seg){const pid=vidPaso(),k=fk(v,pid);try{await fotoPut(k,blob);}catch(e){}
+ const gps=v.llegada&&v.llegada.lat!=null?[v.llegada.lat,v.llegada.lng]:null;v.fotos[pid]={t:Date.now(),video:true,seg,bytes:blob.size,tipo:blob.type,gps,real:true};guardar();
+ encolar({tipo:'video',vis:v.id,paso:pid,rid:multi(v)?v.vehSel:null});guardarVeh(v);pintar();toast('Video guardado · '+seg+' s');}
 
 const PLANT_MEMO={};
 const plantDe=v=>{const k=(v&&v.carro)||'sedan',R=v&&pbDe(v.id,ridDe(v));if(R&&R.recorridos){const key=v.id+'|'+R.riesgo+'|'+k+'|'+R.version+'|'+((S.planB[v.id]||{}).t||0);if(PLANT_MEMO[key])return PLANT_MEMO[key];
@@ -355,6 +380,9 @@ async function procesar(it){const v=S.vis.find(x=>x.id===it.vis)||{};
  if(it.tipo==='vehTipo'){const {data,error}=await SB.rpc('inspector_vehiculo',{p_visita:it.vis,p_riesgo:it.rid,p_accion:'tipo',p_datos:{tipo:it.tipoTxt,plantilla:it.plantilla||null}});if(error)throw error;if(data&&data.ok===false&&!/ya no est|ya est/i.test(data.mensaje||''))throw new Error(data.mensaje);return;}
  if(it.tipo==='vehEnviar'){const {data,error}=await SB.rpc('inspector_enviar_vehiculo',{p_visita:it.vis,p_riesgo:it.rid,p_respuestas:it.resp||{},p_criterio:it.crit,p_comentario:it.critCom||'',p_id_cliente:it.idc});if(error)throw error;if(data&&data.ok===false)throw new Error(data.mensaje);if(data&&data.visitaTerminada)v.st='term';return;}
  if(it.tipo==='vehNo'){const {data,error}=await SB.rpc('inspector_vehiculo',{p_visita:it.vis,p_riesgo:it.rid,p_accion:'noInspeccionado',p_datos:{motivo:it.motivo,detalle:it.detalle||''}});if(error)throw error;if(data&&data.ok===false&&!/ya no est/i.test(data.mensaje||''))throw new Error(data.mensaje);if(data&&data.visitaCerrada){v.st='cerrada';}return;}
+ if(it.tipo==='video'){const blob=await fotoGet(fkR(v.id,it.rid,it.paso));if(!blob){it.esperas=(it.esperas||0)+1;if(it.esperas<20)throw new Error('ESPERA: el video aún se está guardando');}const ext=/mp4/.test((blob&&blob.type)||'')?'mp4':'webm',ruta='app/'+it.vis+'/'+(it.rid?it.rid.slice(0,8)+'-':'')+it.paso+'-'+it.idc+'.'+ext;   /* V7c: el video de 360° como evidencia */
+  if(blob){const {error}=await SB.storage.from('evidencias').upload(ruta,blob,{contentType:blob.type||'video/webm',upsert:false});if(error&&!/exists|Duplicate/i.test(error.message))throw error;}
+  const f=fotosDe(v,it.rid)[it.paso]||{};const {error}=await SB.from('evidencias').upsert({id_cliente:it.idc,caso_id:v.casoId,visita_id:it.vis,riesgo_id:it.rid||null,paso:it.paso,canal:'App del inspector',ruta:blob?ruta:'(video de prueba)',tipo_archivo:'video',hora:new Date(f.t||Date.now()).toISOString(),lat:f.gps?f.gps[0]:null,lng:f.gps?f.gps[1]:null,validacion:'ok',meta:{disp:DISP,seg:f.seg||null,bytes:f.bytes||null},creado_por:YO.id},{onConflict:'id_cliente',ignoreDuplicates:true});if(error)throw error;return;}
  if(it.tipo==='foto'){const url=FOTOMEM[fkR(v.id,it.rid,it.paso)]||await fotoGet(fkR(v.id,it.rid,it.paso));if(!url&&it.real){it.esperas=(it.esperas||0)+1;if(it.esperas<20)throw new Error('ESPERA: la foto aún se está guardando');}const ruta='app/'+it.vis+'/'+(it.rid?it.rid.slice(0,8)+'-':'')+it.paso+'-'+it.idc+'.jpg';
   if(url){const {error}=await SB.storage.from('evidencias').upload(ruta,await dataBlob(url),{contentType:'image/jpeg',upsert:false});if(error&&!/exists|Duplicate/i.test(error.message))throw error;}
   const f=fotosDe(v,it.rid)[it.paso]||{};const lect={};Object.entries(v.lect||{}).forEach(([k,x])=>{if(x&&x.paso)lect[k]=x;});
@@ -438,7 +466,7 @@ function mapaCaptura(v,P,hechas,tot,sig){const geo=GEO[v.carro]||GEO.sedan,MP=ma
  const xq=gxOn(v)?(S.exMot!=null&&gxDe(v)[S.exMot]?{i:S.exMot,e:gxDe(v)[S.exMot],q:'motivo'}:exPend(v)):null;
  if(xq&&(!sig||sig.doc||S.exMot!=null))h+=exCard(v,xq,tot);else if(sig)h+='<button class="nextBtn" onclick="camara(\''+sig.id+'\')"><span class="ph">'+ic(sig.doc?'doc':'cam')+'</span><span><small>Siguiente · paso '+(P.indexOf(sig)+1)+' de '+tot+'</small><b>'+sig.n+'</b></span></button>';
  h+='<details class="grupo" '+(v.verPasos?'open':'')+' ontoggle="VA().verPasos=this.open;guardar()"><summary class="btn3" style="list-style:none">'+ic('grid')+'Ver todos los pasos</summary>'+
-  [[MP?'En el mapa':'Exterior',ext],[MP?'Sin punto en el mapa':'Interior y detalles',resto],['Documentos',docs]].map(([t,arr])=>arr.length?'<h3>'+t+'</h3><div class="pasos">'+arr.map(p=>{const ok=v.fotos[p.id];return '<button class="paso '+(ok?'ok':sig&&sig.id===p.id?'sig':'')+'" onclick="camara(\''+p.id+'\')"><span class="ic">'+(ok&&ok.mini?'<img src="'+ok.mini+'" alt="">':ic(ok?'check':p.doc?'doc':'cam'))+'</span>'+p.n+((v.docsCli||{})[p.id]&&!ok?' <small class="mut">· del cliente</small>':ok&&ok.cliente?' <small class="mut">· del cliente</small>':'')+'</button>';}).join('')+'</div>':'').join('')+'</details></div>';
+  [[MP?'En el mapa':'Exterior',ext],[MP?'Sin punto en el mapa':'Interior y detalles',resto],['Documentos',docs]].map(([t,arr])=>arr.length?'<h3>'+t+'</h3><div class="pasos">'+arr.map(p=>{const ok=v.fotos[p.id];return '<button class="paso '+(ok?'ok':sig&&sig.id===p.id?'sig':'')+'" onclick="camara(\''+p.id+'\')"><span class="ic">'+(ok&&ok.mini?'<img src="'+ok.mini+'" alt="">':ic(ok?'check':p.doc?'doc':'cam'))+'</span>'+p.n+((v.docsCli||{})[p.id]&&!ok?' <small class="mut">· del cliente</small>':ok&&ok.cliente?' <small class="mut">· del cliente</small>':'')+'</button>';}).join('')+'</div>':'').join('')+'</details></div>'+videoCard(v);
  return h;}
 function est(v){return v.st==='term'?'<span class="chip c-p">Informe por completar</span>':v.st==='dev'?'<span class="chip c-x">Devuelto</span>':v.st==='env'?'<span class="chip c-a">Enviada</span>':v.st==='cola'?'<span class="chip c-p">Por sincronizar</span>':v.st==='cur'?'<span class="chip c-r">En curso</span>':v.st==='cerrada'?'<span class="chip c-x">Cerrada sin inspección</span>':'<span class="chip c-p">Pendiente</span>';}
 const VA=()=>S.vis.find(v=>v.id===S.vi);
@@ -492,12 +520,14 @@ function puedeCompletar(v){return v.puedeCompletar!=null?v.puedeCompletar:(PF().
 function plazo(iso){const m=Math.round((new Date(iso)-Date.now())/60000);return m<=0?'vencido':m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min';}
 function pendientes(v,sig){const P=plantDe(v).pasos,out=[];P.filter(p=>!v.fotos[p.id]).forEach(p=>out.push({t:'Foto: '+p.n,ir:'foto',id:p.id}));
  if(gxOn(v))gxDe(v).forEach(e=>{if(e.tiene===null)out.push({t:'Extra: '+e.nombre,ir:'extra',id:e.nombre});else if(e.tiene===false&&!e.motivo)out.push({t:'Motivo: '+e.nombre,ir:'extra',id:e.nombre});else if(e.tiene&&!v.fotos[exId(e)])out.push({t:'Foto: '+e.nombre,ir:'foto',id:exId(e)});});
+ if(videoDe(v)&&!v.fotos[vidPaso()])out.push({t:'Video de 360°',ir:'video',id:vidPaso()});
  if(avOn(v))avDe(v).forEach(a=>{if(!v.fotos[a.id])out.push({t:'Foto de la avería '+a.id.split('_')[1],ir:'foto',id:a.id});else if(!a.pieza||!a.tipo||!a.gravedad)out.push({t:'Datos de la avería '+a.id.split('_')[1],ir:'averia',id:a.id});});
  if(v.form)faltan(v).forEach(l=>out.push({t:l,ir:'campo',id:l}));if(!v.crit)out.push({t:'Tu criterio de asegurabilidad',ir:'crit'});else if(v.crit==='No asegurable'&&!(v.critCom||'').trim())out.push({t:'Comentario del criterio',ir:'crit'});return out;}
 function barraPend(v,sig){const p=pendientes(v,sig);if(!p.length)return '<p class="sm" style="color:var(--ok);font-weight:800">Todo listo para terminar la visita.</p>';
  return '<div class="card warn" id="pend"><b>'+p.length+' pendiente'+(p.length>1?'s':'')+' para terminar</b><p class="sm" style="margin:4px 0 8px">'+p.slice(0,4).map(x=>esc(x.t)).join(' · ')+(p.length>4?' · y '+(p.length-4)+' más':'')+'</p><button class="btn btn2" style="margin:0" onclick="irPendiente()">Ir al siguiente pendiente</button></div>';}
 function irPendiente(){const v=VA(),p=pendientes(v)[0];if(!p)return;
  if(p.ir==='foto'){camara(p.id);return;}
+ if(p.ir==='video'){grabarVideo();return;}
  if(p.ir==='extra'){window.scrollTo({top:0,behavior:'smooth'});pintar();return;}
  if(p.ir==='averia'){const j=avDe(v).findIndex(a=>a.id===p.id);if(j>=0)avEditar(j);return;}
  if(p.ir==='crit'){const e=document.getElementById('sec-crit');if(e){e.scrollIntoView({behavior:'smooth',block:'start'});}return;}
