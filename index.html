@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="es"><head>
-<!-- VERSIÓN V7f.2 · 04/12/2026 · subida más rápida (DEC-352): la recarga de cada 20 s ya no baja plantillas, catálogos ni siluetas (solo al abrir, con una visita nueva o cada 15 min) y no corre mientras hay fotos por subir; si una subida falla, se reintenta a los 5 s (antes esperaba al siguiente movimiento) -->
+<!-- VERSIÓN V7f.3 · 04/12/2026 · las fotos de documentos (matrícula, licencia, cédula…) se recortan al marco de la guía; las demás siguen en 16:9 (DEC-348) -->
+<!-- V7f.2 · 04/12/2026 · subida más rápida (DEC-352): la recarga de cada 20 s ya no baja plantillas, catálogos ni siluetas (solo al abrir, con una visita nueva o cada 15 min) y no corre mientras hay fotos por subir; si una subida falla, se reintenta a los 5 s (antes esperaba al siguiente movimiento) -->
 <!-- V7f.1 · 04/12/2026 · la lectura con IA la hace el Back-office (SQL 144 · DEC-350): el celular no pide lecturas salvo que SIRIUS_APP_INSPECTOR.lecturaIACelular sea true; año, VIN y kilometraje pasan al Back-office -->
 <!-- V7f · 04/12/2026 · datos clave en campo (Formularios › «En campo» por modalidad, SQL 143 · DEC-349): solo lo que se confirma o llena en el lugar; «Confirmar los que coinciden»; «Resolver» cada diferencia entre la solicitud y la lectura; criterio único (va a «Decisión del inspector»); firma de quien atiende en Presencial; la lectura con IA ya no se detiene por una foto que falla -->
 <!-- V7e · 04/12/2026 · «Información clave» desde Formularios (solo los campos que el formulario asigna al inspector en su modalidad; obligatorios los marcados; «Mostrar si»); lectura con IA desde el celular (lectura-ia: lo leído de cada documento con «coincide / distinto»; sin señal, al reconectar; se registra con inspector_lectura); tocar la zona en el dibujo para la pieza de la avería; «Ir al siguiente pendiente» lleva al campo -->
@@ -844,7 +845,8 @@ async function camaraFoto(pid){if(camAbierta)return;camAbierta=true;const v=VA()
   div.querySelector('#csh').disabled=!ok;div.querySelector('#cig').hidden=ok||!oriOk||Date.now()-t0<6000;loop=requestAnimationFrame(tick);}
  loop=requestAnimationFrame(tick);
  // La revisión se muestra dentro de la misma capa (sigue la posición del celular) y «Repetir» vuelve a la cámara sin reabrirla.
- const caja169=(W,H)=>{const M=vmap(),R=aCapa({x:M.ox,y:M.oy,w:video.videoWidth*M.s,h:video.videoHeight*M.s}),lib=p.g==='libre'||p.g==='franja',g=lib?{x:0,y:0,w:W,h:H}:caja(p,W,H);   /* V7e · DEC-348: toda foto sale 16:9 horizontal */
+ const caja169=(W,H)=>{if(p.doc||p.g==='tarjeta'||/^(documentos_|doc_)/.test(p.id||''))return caja(p,W,H);   /* V7f.3: documentos, recortados al marco de la guía */
+  const M=vmap(),R=aCapa({x:M.ox,y:M.oy,w:video.videoWidth*M.s,h:video.videoHeight*M.s}),lib=p.g==='libre'||p.g==='franja',g=lib?{x:0,y:0,w:W,h:H}:caja(p,W,H);   /* V7e · DEC-348: toda foto sale 16:9 horizontal */
   let w=lib?W:Math.max(g.w*1.06,g.h*1.06*16/9),h=w*9/16;if(w>R.w){w=R.w;h=w*9/16;}if(h>R.h){h=R.h;w=h*16/9;}const cx=g.x+g.w/2,cy=g.y+g.h/2,ent=(a,lo,hi)=>Math.min(Math.max(a,lo),Math.max(lo,hi));
   return {x:ent(cx-w/2,R.x,R.x+R.w-w),y:ent(cy-h/2,R.y,R.y+R.h-h),w,h};};
  const disparar=f=>{if(!vmap())return;const {W,H}=dimOv(),c=recorte(caja169(W,H)),val=f?'Tomada igual':'Validada en el celular';pausa=true;giroCongelar(true);const url=c.toDataURL('image/jpeg',.82),rv=div.querySelector('#rev');rv.hidden=false;
