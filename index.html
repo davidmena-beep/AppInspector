@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="es"><head>
-<!-- VERSIÓN V7f · 04/12/2026 · datos clave en campo (Formularios › «En campo» por modalidad, SQL 143 · DEC-349): solo lo que se confirma o llena en el lugar; «Confirmar los que coinciden»; «Resolver» cada diferencia entre la solicitud y la lectura; criterio único (va a «Decisión del inspector»); firma de quien atiende en Presencial; la lectura con IA ya no se detiene por una foto que falla -->
+<!-- VERSIÓN V7f.1 · 04/12/2026 · la lectura con IA la hace el Back-office (SQL 144 · DEC-350): el celular no pide lecturas salvo que SIRIUS_APP_INSPECTOR.lecturaIACelular sea true; año, VIN y kilometraje pasan al Back-office -->
+<!-- V7f · 04/12/2026 · datos clave en campo (Formularios › «En campo» por modalidad, SQL 143 · DEC-349): solo lo que se confirma o llena en el lugar; «Confirmar los que coinciden»; «Resolver» cada diferencia entre la solicitud y la lectura; criterio único (va a «Decisión del inspector»); firma de quien atiende en Presencial; la lectura con IA ya no se detiene por una foto que falla -->
 <!-- V7e · 04/12/2026 · «Información clave» desde Formularios (solo los campos que el formulario asigna al inspector en su modalidad; obligatorios los marcados; «Mostrar si»); lectura con IA desde el celular (lectura-ia: lo leído de cada documento con «coincide / distinto»; sin señal, al reconectar; se registra con inspector_lectura); tocar la zona en el dibujo para la pieza de la avería; «Ir al siguiente pendiente» lleva al campo -->
 <!-- V7d.1 · 04/12/2026 · al terminar de grabar, la revisión del video como en la autoinspección (el video, segundos, MB y la vuelta, con «Continuar» o «Grabar otra vez»); el video se habilita al completar todas las fotos y los extras (al final del recorrido, sin dos botones azules); botones sin el resaltado cuadrado al tocarlos -->
 <!-- V7d · 04/12/2026 · cámara como la autoinspección: guía de documento con marco de esquinas y texto al centro, indicadores con círculo; video de 360° con introducción animada, aviso de girar a horizontal e indicador de la vuelta en grados; sin «Estado general» (acordado: no llega al Back-office) -->
@@ -278,6 +279,7 @@ async function guardarVideo(v,blob,seg,vuelta){const pid=vidPaso(),k=fk(v,pid);t
 const TIPOS_CAMPO_APP=['Texto','Número','Fecha','Catálogo','Opción única','Opción múltiple','Sí/No','Moneda'];
 /* V7f · DEC-349: «En campo» de Formularios por modalidad: clave (obligatorio en el lugar), opcional, criterio (lo llena el criterio de la app) */
 const CRIT_B={veh_decision_inspector:1,veh_motivo_no_asegurable:1,veh_observacion_general:1,veh_motivo_envio_a_calificacion:1};
+function lecturaCel(){return !!(S.par&&S.par.lecturaIACelular);}   /* V7f.1 · SQL 144 */
 function campoEn(f,M){const c=f&&f.campo,x=c&&typeof c==='object'?c[M]:null;return ['clave','opcional','criterio'].indexOf(x)>=0?x:null;}
 function camposInsp(secs,M){const S0=(secs||[]).filter(s=>s&&Array.isArray(s.fields));if(!S0.some(s=>s.fields.some(f=>campoEn(f,M))))return [];   /* sin «En campo»: el formulario de siempre */
  return S0.map((s,i)=>({id:String(s.id||s.key||('s'+i)),n:s.label||s.titulo||s.name||s.id||'Sección',
@@ -357,7 +359,7 @@ function irCampo(k,sec,t,otra){const v=VA();if(sec){(v.cerr=v.cerr||{})[sec]=fal
 let lecOn=false;
 function repintarVisita(){const a=document.activeElement;if(S.p!=='visita')return;if(window.__firmando){S.repintar=true;return;}if(a&&a.closest&&a.closest('#scr')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){S.repintar=true;return;}pintar();}
 async function errTxt(e){try{if(e&&e.context&&typeof e.context.json==='function'){const j=await e.context.json();const m=j&&(typeof j.error==='string'?j.error:(j.error&&j.error.message));if(m)return m;}}catch(x){}return String((e&&e.message)||e||'');}
-async function procLecturas(){if(lecOn||!enLinea()||MODO!=='prueba'||!SB)return;lecOn=true;try{for(let i=0;i<(S.lectPend||[]).length&&enLinea();){const r=await leerIA(S.lectPend[i]);if(r==='red'){i++;continue;}S.lectPend.splice(i,1);guardar();}}catch(e){}finally{lecOn=false;}
+async function procLecturas(){if(!lecturaCel()){if((S.lectPend||[]).length){S.lectPend=[];guardar();}return;}if(lecOn||!enLinea()||MODO!=='prueba'||!SB)return;lecOn=true;try{for(let i=0;i<(S.lectPend||[]).length&&enLinea();){const r=await leerIA(S.lectPend[i]);if(r==='red'){i++;continue;}S.lectPend.splice(i,1);guardar();}}catch(e){}finally{lecOn=false;}
  if((S.lectPend||[]).length){clearTimeout(procLecturas._t);procLecturas._t=setTimeout(procLecturas,30000);}}   /* V7f: las que fallaron se reintentan en 30 s, sin detener a las demás */
 async function leerIA(it){const v=S.vis.find(x=>x.id===it.vis);if(!v)return 'ok';const key=it.vis+'|'+(it.rid||'')+'|'+it.paso;S.lectIA=S.lectIA||{};
  const url=FOTOMEM[fkR(it.vis,it.rid,it.paso)]||await fotoGet(fkR(it.vis,it.rid,it.paso));if(!url||!/^data:image/.test(String(url))){delete S.lectIA[key];return 'ok';}
@@ -378,7 +380,7 @@ function aplicarIA(v,rid,paso,campos){let F=null;if(multi(v)){F=rid===v.vehSel?v
   if(act.sol){F[t]=Object.assign({},act,iguales(val,act.sol)?{leida:val,conf:c.conf,leidaDe:pn+' · '+c.conf+' %'}:{leida:val,conf:c.conf,leidaDe:pn+' · '+c.conf+' %',org:'Solicitud · lectura distinta ('+val+')'});return;}
   if(vacioB(act)||String(act.org||'').indexOf('Lectura IA')===0)F[t]={valor:val,org:pn,conf:c.conf,ia:true};});}
 function normX(x){return String(x==null?'':x).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Z0-9]/g,'');}
-function lecturaCard(v){const L=iaDe(v,multi(v)?v.vehSel:null).sort((a,b)=>(a.t||0)-(b.t||0));if(!L.length)return '';const sol={placa:v.placa,marca:v.marca,modelo:v.modelo,anio_modelo:v.anio};
+function lecturaCard(v){if(!lecturaCel())return '';const L=iaDe(v,multi(v)?v.vehSel:null).sort((a,b)=>(a.t||0)-(b.t||0));if(!L.length)return '';const sol={placa:v.placa,marca:v.marca,modelo:v.modelo,anio_modelo:v.anio};
  const vinMat=(L.find(r=>r.estado==='ok'&&r.campos&&r.campos.vin&&/matricula/.test(r.paso))||{campos:{}}).campos.vin;
  return '<div class="card" id="sec-ia" style="margin-top:10px"><b>Lectura con IA</b><div class="mut sm">Lo que leyó la IA de cada documento, frente a la solicitud.</div>'+L.map(r=>{const tit='<div style="font-weight:800;margin-top:8px">'+esc(nombrePaso(v,r.paso))+'</div>';
   if(r.estado==='leyendo')return tit+'<div class="mut sm">Leyendo con IA…</div>';if(r.estado==='espera')return tit+'<div class="mut sm">'+(enLinea()?'Se volverá a intentar en unos segundos.':'Se leerá al recuperar la señal.')+'</div>';if(r.estado==='error')return tit+'<div class="mut sm">'+esc(r.msg||'No se pudo leer')+'</div>';
@@ -446,6 +448,7 @@ async function cargarDatos(silencioso){if(MODO!=='prueba')return;try{
   try{S.planB=S.planB||{};const act=S.vis.filter(x=>x.st!=='env');await Promise.all(act.map(async x=>{try{const {data}=await SB.rpc('inspector_plantilla',{p_visita:x.id});if(data&&data.ok&&Array.isArray(data.riesgos))S.planB[x.id]=planCompacta(data);}catch(e){}}));Object.keys(S.planB).forEach(k=>{if(!S.vis.some(x=>x.id===k))delete S.planB[k];});}catch(e){}
   try{const cats=new Set();Object.values(S.planB||{}).forEach(P=>(P.riesgos||[]).forEach(r=>(r.campos||[]).forEach(x=>x.campos.forEach(c=>{if(c.cat&&!['marcas','modelos','colores'].includes(c.cat)&&!((S.catB||{})[c.cat]||[]).length)cats.add(c.cat);}))));S.catB=S.catB||{};
    await Promise.all([...cats].map(async k=>{try{const {data}=await SB.rpc('catalogo_valores',{p_id:k});if(Array.isArray(data)&&data.length)S.catB[k]=data.map(x=>typeof x==='string'?x:(x&&x.catalogo_valores)||'').filter(Boolean);}catch(e){}}));}catch(e){}   /* V7e: catálogos de los campos del inspector */
+  try{const {data}=await SB.rpc('inspector_parametros');if(data&&typeof data==='object')S.par=data;}catch(e){}   /* V7f.1: parámetros de la app (SQL 144) */
   /* las fotos ya subidas desde otro teléfono aparecen como hechas (visitas en curso de un solo vehículo sin fotos locales) */
   try{const sinF=S.vis.filter(x=>x.st==='cur'&&!multi(x)&&!Object.keys(x.fotos||{}).length);if(sinF.length){const rE=await SB.from('evidencias').select('visita_id,paso,hora,validacion,lat,lng,estado').in('visita_id',sinF.map(x=>x.id)).eq('canal','App del inspector');((rE&&rE.data)||[]).filter(e=>e.estado!=='Excluida').forEach(e=>{const x=sinF.find(y=>y.id===e.visita_id);if(!x)return;const t=Date.parse(e.hora)||Date.now();if(!x.fotos[e.paso]||x.fotos[e.paso].t<t)x.fotos[e.paso]={t,val:e.validacion||'Subida desde otro teléfono',gps:e.lat!=null?[e.lat,e.lng]:null,remota:true};});}}catch(e){}
  const {data:of}=await SB.rpc('ofertas_disponibles');const antes=new Set((S.ofertas||[]).map(o=>o.id));
@@ -866,7 +869,7 @@ async function guardarFoto(p,c,url,val){const v=VA();FOTOMEM[fk(v,p.id)]=url;let
  const gps=pos||(v.llegada&&v.llegada.lat!=null?[v.llegada.lat,v.llegada.lng]:null);
  v.fotos[p.id]={t:Date.now(),val,gps,mini,real:true};guardar();pintar();
  try{await Promise.race([fotoPut(fk(v,p.id),url),new Promise(r=>setTimeout(r,4000))]);}catch(e){}
- encolar({tipo:'foto',vis:v.id,paso:p.id,real:true,rid:multi(v)?v.vehSel:null,leer:!!(p.doc||p.ocr)});guardarVeh(v);   /* V7e: los documentos y las fotos con lectura se leen con IA al subirse */
+ encolar({tipo:'foto',vis:v.id,paso:p.id,real:true,rid:multi(v)?v.vehSel:null,leer:!!(p.doc||p.ocr)&&lecturaCel()});guardarVeh(v);   /* V7e: los documentos y las fotos con lectura se leen con IA al subirse */
  if(p.averia&&S.avTras===p.id){S.avTras=null;const j=avDe(v).findIndex(a=>a.id===p.id);if(j>=0){setTimeout(()=>avEditar(j),250);return;}}   /* V7b: foto de la avería y enseguida su ficha */
  const sig=plantDe(v).pasos.find(x=>!v.fotos[x.id]);toast(p.extra?'Foto del extra guardada':sig?'Foto guardada · siguiente: '+sig.n:'¡Captura completa! Completa el formulario');
  }
