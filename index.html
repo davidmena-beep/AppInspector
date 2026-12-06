@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="es"><head>
-<!-- VERSIÓN V7f.4 · 05/12/2026 · DEC-353: el informe siempre se completa en el back-office; al terminar, la app muestra quién lo completa (lo asigna la base con las reglas de completado, SQL 147) y ya no ofrece completarlo en el celular -->
+<!-- VERSIÓN V7f.5 · 05/12/2026 · «Mostrar si» con la condición «tiene filas» (op conFilas: el campo se ve y, si es clave, se exige solo cuando la grilla tiene filas; extras: los que el vehículo tiene) y campos «Texto largo» en la app -->
+<!-- V7f.4 · 05/12/2026 · DEC-353: el informe siempre se completa en el back-office; al terminar, la app muestra quién lo completa (lo asigna la base con las reglas de completado, SQL 147) y ya no ofrece completarlo en el celular -->
 <!-- V7f.3 · 04/12/2026 · las fotos de documentos (matrícula, licencia, cédula…) se recortan al marco de la guía; las demás siguen en 16:9 (DEC-348) -->
 <!-- V7f.2 · 04/12/2026 · subida más rápida (DEC-352): la recarga de cada 20 s ya no baja plantillas, catálogos ni siluetas (solo al abrir, con una visita nueva o cada 15 min) y no corre mientras hay fotos por subir; si una subida falla, se reintenta a los 5 s (antes esperaba al siguiente movimiento) -->
 <!-- V7f.1 · 04/12/2026 · la lectura con IA la hace el Back-office (SQL 144 · DEC-350): el celular no pide lecturas salvo que SIRIUS_APP_INSPECTOR.lecturaIACelular sea true; año, VIN y kilometraje pasan al Back-office -->
@@ -279,7 +280,7 @@ async function guardarVideo(v,blob,seg,vuelta){const pid=vidPaso(),k=fk(v,pid);t
  encolar({tipo:'video',vis:v.id,paso:pid,rid:multi(v)?v.vehSel:null});guardarVeh(v);pintar();toast('Video guardado · '+seg+' s'+(vuelta!=null?' · vuelta de '+vuelta+'°':''));}
 
 /* ====== V7e · «Información clave» desde Formularios (los campos que el formulario asigna al inspector en su modalidad) ====== */
-const TIPOS_CAMPO_APP=['Texto','Número','Fecha','Catálogo','Opción única','Opción múltiple','Sí/No','Moneda'];
+const TIPOS_CAMPO_APP=['Texto','Texto largo','Número','Fecha','Catálogo','Opción única','Opción múltiple','Sí/No','Moneda'];
 /* V7f · DEC-349: «En campo» de Formularios por modalidad: clave (obligatorio en el lugar), opcional, criterio (lo llena el criterio de la app) */
 const CRIT_B={veh_decision_inspector:1,veh_motivo_no_asegurable:1,veh_observacion_general:1,veh_motivo_envio_a_calificacion:1};
 function lecturaCel(){return !!(S.par&&S.par.lecturaIACelular);}   /* V7f.1 · SQL 144 */
@@ -294,7 +295,7 @@ function visC(c,F,v){if(DEP_COND[c.k]&&F.veh_conductor_habitual!==undefined&&!/o
 function conflictoB(x){return !!(x&&!x.ok&&x.sol!=null&&x.leida&&!iguales(x.leida,x.sol));}
 function seccionesB(v){return plantDe(v).form.filter(s=>s.camposB);}
 function vacioB(x){return !x||x.valor==null||x.valor===''||(Array.isArray(x.valor)&&!x.valor.length);}
-function visB(vis,F,v){if(!vis||!vis.k)return true;const L=(Array.isArray(vis.v)?vis.v:[vis.v]).map(x=>x==null?'':String(x)),val=vis.k==='veh_tipo_inspeccion'?nombreTipo(v.carro):((F[vis.k]||{}).valor),xs=(Array.isArray(val)?val:[val]).map(e=>e==null?'':String(e)),esta=xs.some(e=>L.indexOf(e)>=0);return vis.op==='≠'?!esta:esta;}
+function visB(vis,F,v){if(!vis||!vis.k)return true;if(vis.op==='conFilas')return conFilasB(vis.k,F,v);const L=(Array.isArray(vis.v)?vis.v:[vis.v]).map(x=>x==null?'':String(x)),val=vis.k==='veh_tipo_inspeccion'?nombreTipo(v.carro):((F[vis.k]||{}).valor),xs=(Array.isArray(val)?val:[val]).map(e=>e==null?'':String(e)),esta=xs.some(e=>L.indexOf(e)>=0);return vis.op==='≠'?!esta:esta;}
 function opsB(c,F){if(c.cat==='marcas'||c.cat==='colores')return opciones(c.cat,F);if(c.cat==='modelos')return opciones('modelos',F);const L=c.cat&&(S.catB||{})[c.cat];return (L&&L.length)?L:c.opts;}
 const SOL_B={veh_placa:'placa',veh_marca:'marca',veh_modelo:'modelo',veh_anio_modelo:'anio'};
 const IA_CAMPO={placa:'veh_placa',vin:'veh_vin',motor:'veh_numero_motor',marca:'veh_marca',modelo:'veh_modelo',anio_modelo:'veh_anio_modelo',color1:'veh_color',clase:'veh_clase',tipo:'veh_tipo_carroceria',cilindraje:'veh_cilindraje',combustible:'veh_combustible',pais:'veh_pais_origen',ramv:'veh_camv_cpn',uso:'veh_uso',canton:'veh_gad_matriculacion',km:'veh_kilometraje',categoria:'veh_tipo_licencia',fecha_nacimiento:'veh_fecha_nac_conductor'};
@@ -306,12 +307,15 @@ function preB(v,k){if(k==='veh_persona_atiende'&&v.contacto)return {valor:String
  return {valor:'',org:''};}
 function nombrePaso(v,pid){const p=plantDe(v).pasos.find(x=>x.id===pid);return p?p.n:pid;}
 function completarB(v,F){seccionesB(v).forEach(s=>s.camposB.forEach(c=>{if(!(c.k in F))F[c.k]=preB(v,c.k);}));}
+/* V7f.5: «tiene filas» de una grilla: extras o implementos = los que el vehículo tiene (o agregó el inspector); averías = alguna fila; otra grilla = alguna fila en el formulario */
+function conFilasB(k,F,v){try{const G=grDe(v)||{};if(G.extras&&G.extras.key===k)return gxDe(v).some(e=>e.tiene===true);if(G.averias&&G.averias.key===k)return avDe(v).length>0;const x=(F[k]||{}).valor;return Array.isArray(x)&&x.length>0;}catch(e){return false;}}
 function campoB(F,c,sid,v){if(!visC(c,F,v))return '';const x=F[c.k]||{},lab='<label>'+esc(c.l)+(c.req?' <span class="req">*</span>':'')+'</label>';let ctl='';
  if(c.t==='Catálogo'||c.t==='Opción única'){const ops=opsB(c,F),fuera=x.valor&&ops.length&&ops.indexOf(x.valor)<0;
   ctl=(c.t==='Opción única'&&!c.cat&&ops.length&&ops.length<=3)?'<div class="seg">'+ops.map(o=>'<button class="'+(x.valor===o?'on':'')+'" data-k="'+esc(c.k)+'" data-v="'+esc(o)+'" onclick="setBtn(this)">'+esc(o)+'</button>').join('')+'</div>'
    :'<select data-k="'+esc(c.k)+'" onchange="setB(this.dataset.k,this.value,1)"><option value="">'+(c.cat==='modelos'&&!((F.veh_marca||F.marca||{}).valor)?'Elige primero la marca':'Elige…')+'</option>'+(fuera?'<option selected>'+esc(x.valor)+'</option>':'')+ops.map(o=>'<option'+(o===x.valor?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select>'+(fuera?'<div class="org conf">Fuera del catálogo · por confirmar</div>':'');}
  else if(c.t==='Opción múltiple'){const sel=Array.isArray(x.valor)?x.valor:[];ctl='<div class="chM">'+opsB(c,F).map(o=>'<button type="button" class="'+(sel.indexOf(o)>=0?'on':'')+'" data-k="'+esc(c.k)+'" data-v="'+esc(o)+'" onclick="togBtn(this)">'+esc(o)+'</button>').join('')+'</div>';}
  else if(c.t==='Sí/No')ctl='<div class="seg">'+['Sí','No'].map(o=>'<button class="'+(x.valor===o?'on':'')+'" data-k="'+esc(c.k)+'" data-v="'+o+'" onclick="setBtn(this)">'+o+'</button>').join('')+'</div>';
+ else if(c.t==='Texto largo')ctl='<textarea rows="3" style="width:100%;box-sizing:border-box;font:inherit" data-k="'+esc(c.k)+'" oninput="setB(this.dataset.k,this.value)">'+esc(x.valor||'')+'</textarea>';
  else if(c.t==='Fecha')ctl='<input type="date" data-k="'+esc(c.k)+'" value="'+esc(x.valor||'')+'" onchange="setB(this.dataset.k,this.value,1)">';
  else ctl='<input '+(c.t==='Número'||c.t==='Moneda'?'inputmode="decimal" ':'')+'data-k="'+esc(c.k)+'" value="'+esc(x.valor||'')+'" oninput="setB(this.dataset.k,this.value)">';
  const cfl=conflictoB(x),pend=!cfl&&!vacioB(x)&&!x.ok&&(x.sol!=null||(x.ia&&(x.conf||0)<90));
