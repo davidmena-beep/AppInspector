@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="es"><head>
-<!-- VERSIÓN V7f.7 · 06/12/2026 · los campos ligados a una grilla («Mostrar si … tiene filas»: Observaciones sobre Extras, Observaciones sobre Averías) se piden justo debajo de la lista de extras o de averías, y no en su sección de datos clave -->
+<!-- VERSIÓN V7f.8 · 06/12/2026 · el teclado y la firma no se pierden: un repintado de fondo (sincronización de fotos, datos del servidor, lecturas, ofertas) espera a que el inspector deje el campo o termine el trazo; la firma sin guardar se conserva si la pantalla se vuelve a dibujar -->
+<!-- V7f.7 · 06/12/2026 · los campos ligados a una grilla («Mostrar si … tiene filas»: Observaciones sobre Extras, Observaciones sobre Averías) se piden justo debajo de la lista de extras o de averías, y no en su sección de datos clave -->
 <!-- V7f.6 · 05/12/2026 · catálogos largos (más de 15 opciones, p. ej. Ciudad de circulación) con buscador; los tipos de vehículo en una sola línea, como en la autoinspección -->
 <!-- V7f.5 · 05/12/2026 · «Mostrar si» con la condición «tiene filas» (op conFilas: el campo se ve y, si es clave, se exige solo cuando la grilla tiene filas; extras: los que el vehículo tiene) y campos «Texto largo» en la app -->
 <!-- V7f.4 · 05/12/2026 · DEC-353: el informe siempre se completa en el back-office; al terminar, la app muestra quién lo completa (lo asigna la base con las reglas de completado, SQL 147) y ya no ofrece completarlo en el celular -->
@@ -935,7 +936,18 @@ function bloqueo(){if(!S.bloq)return;let pin='';const d=document.createElement('
  d.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{audioOn();const k=b.dataset.k;pin=k==='⌫'?pin.slice(0,-1):(pin+k).slice(0,6);if(pin.length===6){if(pin===CFG.pin){S.bloq=false;guardar();d.remove();return;}toast('PIN incorrecto');pin='';}dib();});};dib();document.body.appendChild(d);}
 // ====== Pintar ======
 function miniaturas(){}
-function pintar(){if(MAP){MAP.remove();MAP=null;}$('#who').innerHTML='<div><b>'+PF().nombre+'</b>'+PF().org+'</div><span class="av">'+PF().nombre.split(' ').map(x=>x[0]).join('').slice(0,2)+'</span>';$('#scr').innerHTML=(V[S.p]||V.hoy)();document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.n===S.sec));const bo=$('#bo'),nOf=(S.recibir?S.ofertas.length:0)+((S.dirigidas||[]).length);bo.textContent=nOf;bo.style.display=nOf?'':'none';(S.dirigidas||[]).forEach(o=>o.nueva=false);netBar();miniaturas();if(S.p==='hoy')setTimeout(mapa,30);S.ofertas.forEach(o=>o.nueva=false);}
+/* V7f.8 · teclado y firma (Android): lo que se repinta en segundo plano (al terminar de subir fotos, al recibir datos, lecturas, ofertas) no reconstruye la pantalla
+   mientras el inspector escribe en un campo o dibuja la firma: queda pendiente y se pinta al dejar el campo o al levantar el dedo. Lo que pide el propio
+   inspector (un toque, un cambio) se pinta enseguida. Una firma dibujada y aún sin guardar se conserva si la pantalla se vuelve a dibujar. */
+function editandoB(){const c=document.getElementById('firmaC');if(c&&c._d)return true;const a=document.activeElement;
+ return !!(a&&a.closest&&a.closest('#scr')&&(a.tagName==='TEXTAREA'||a.tagName==='SELECT'||(a.tagName==='INPUT'&&!/^(button|submit|checkbox|radio|range|file|color|reset|image)$/i.test(a.type||''))));}
+const EV_USUARIO=/^(click|input|change|keydown|keyup|keypress|pointerup|pointerdown|touchend|mouseup|submit)$/;
+function pintar(){const ev=window.event;if(editandoB()&&!(ev&&EV_USUARIO.test(ev.type||''))){S.repintar=true;return;}S.repintar=false;
+ const fc=document.getElementById('firmaC'),snap=fc&&(fc._len||0)>0?{u:fc.toDataURL('image/png'),n:fc._len}:null;pintarYa();if(snap)firmaRestaurar(snap);}
+function firmaRestaurar(s){const c=firmaCtx();if(!c)return;const im=new Image();im.onload=()=>{try{const r=c.getBoundingClientRect();c.getContext('2d').drawImage(im,0,0,r.width,r.height);c._len=s.n;}catch(e){}};im.src=s.u;}
+function repintarPend(){setTimeout(()=>{if(S.repintar&&!editandoB())pintar();},300);}
+document.addEventListener('focusout',repintarPend,true);document.addEventListener('pointerup',repintarPend,true);document.addEventListener('pointercancel',repintarPend,true);
+function pintarYa(){if(MAP){MAP.remove();MAP=null;}$('#who').innerHTML='<div><b>'+PF().nombre+'</b>'+PF().org+'</div><span class="av">'+PF().nombre.split(' ').map(x=>x[0]).join('').slice(0,2)+'</span>';$('#scr').innerHTML=(V[S.p]||V.hoy)();document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.n===S.sec));const bo=$('#bo'),nOf=(S.recibir?S.ofertas.length:0)+((S.dirigidas||[]).length);bo.textContent=nOf;bo.style.display=nOf?'':'none';(S.dirigidas||[]).forEach(o=>o.nueva=false);netBar();miniaturas();if(S.p==='hoy')setTimeout(mapa,30);S.ofertas.forEach(o=>o.nueva=false);}
 $('#navb').innerHTML=[['hoy','clock','Inspecciones'],['ofertas','bolt','Ofertas'],['visitas','list','Visitas'],['yo','user','Yo']].map(x=>'<button data-n="'+x[0]+'">'+ic(x[1])+x[2]+(x[0]==='ofertas'?'<span class="b" id="bo"></span>':'')+'</button>').join('');
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{audioOn();ir(b.dataset.n,b.dataset.n);});
 setInterval(()=>{if(!S.ofertas.length)return;S.ofertas.forEach(o=>o.seg=Math.max(0,o.seg-1));const fue=S.ofertas.filter(o=>!o.seg).length;S.ofertas=S.ofertas.filter(o=>o.seg);if(fue){guardar();if(S.p==='ofertas')toast('Una oferta venció: la tomó otro inspector');pintar();return;}S.ofertas.forEach((o,i)=>{const e=$('#ot'+i);if(e)e.textContent='⏱ '+Math.floor(o.seg/60)+':'+p2(o.seg%60);});},1000);
