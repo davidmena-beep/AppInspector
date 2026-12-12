@@ -1,6 +1,13 @@
 <!doctype html>
 <html lang="es"><head>
-<!-- VERSIÓN V7i · 10/12/2026 · Camino 2 (SQL 180): la app es solo para inspecciones presenciales; la virtual guiada se hace siempre desde el Back-office.
+<!-- VERSIÓN V7j · 11/12/2026 · Lecturas con el mapa de la base y ubicación del dispositivo (SQL 189).
+     · Lo leído por la IA llega al campo del formulario que la base indica (inspector_lectura_campos: el mapa del lector y los ajustes del formulario).
+       Antes la app usaba una tabla fija (IA_CAMPO) y no llenaba el nombre ni la cédula del conductor, la caducidad de la licencia, el propietario ni el tablero.
+       Sin señal o sin el SQL 189, sigue con la tabla fija.
+     · «Interés asegurable» (si el lector de la matrícula tiene su campo): Sí cuando el propietario de la matrícula es el asegurado; si no, No.
+     · Bajo los campos de SIRIUS_APP_INSPECTOR.ubicacion.campos (hoy «Ciudad de circulación»): botón «Registrar esta ubicación del dispositivo».
+       Toma la ubicación del celular, busca el cantón (OpenStreetMap) y lo elige del catálogo; el campo sigue editable. -->
+<!-- Anterior: V7i · 10/12/2026 · Camino 2 (SQL 180): la app es solo para inspecciones presenciales; la virtual guiada se hace siempre desde el Back-office.
      · «Inspecciones» y la ruta muestran solo las visitas de las modalidades que ejecuta la app (SIRIUS_APP_INSPECTOR.modalidadesApp, hoy «Presencial»).
        Antes la virtual guiada aparecía como si fuera presencial (60017: se intentó «el cliente no llegó» sobre una virtual).
      · Inspectores con las dos modalidades: tarjeta informativa «Inspección virtual guiada · <día y hora> · caso · vehículo · Se hace desde el Back-office»
@@ -339,7 +346,11 @@ const IA_LOCAL={placa:'placa',vin:'vin',motor:'motor',km:'km',marca:'marca',mode
 const IA_NOMBRE={placa:'Placa',vin:'VIN',motor:'N.º de motor',marca:'Marca',modelo:'Modelo',anio_modelo:'Año modelo',color1:'Color',clase:'Clase',tipo:'Tipo',cilindraje:'Cilindraje',pasajeros:'Pasajeros',combustible:'Combustible',pais:'País de origen',ramv:'RAMV / CPN',identificacion:'Identificación',propietario:'Propietario',anio_matricula:'Año de la matrícula',uso:'Uso',provincia:'Provincia',canton:'Cantón',fecha_emision:'Emisión',fecha_caduca:'Caducidad',titular:'Titular',categoria:'Categoría',vigencia:'Vigencia',km:'Kilometraje',fecha_nacimiento:'Fecha de nacimiento'};
 function iaDe(v,rid){const pre=v.id+'|'+(rid||'')+'|',L=S.lectIA||{};return Object.keys(L).filter(k=>k.indexOf(pre)===0).map(k=>Object.assign({key:k,paso:k.slice(pre.length)},L[k]));}
 function preB(v,k){if(k==='veh_persona_atiende'&&v.contacto)return {valor:String(v.contacto),org:'Contacto de la visita',sol:String(v.contacto)};const so=SOL_B[k],val=so&&v[so];if(val)return {valor:String(val),org:'Solicitud',sol:String(val)};
- for(const r of iaDe(v,multi(v)?v.vehSel:null)){if(r.estado!=='ok')continue;for(const ck in (r.campos||{})){if(IA_CAMPO[ck]!==k)continue;const c=r.campos[ck];if(c.dudoso||(c.conf||0)<60)return {valor:'',org:'',sugerida:String(c.valor),confSug:c.conf};return {valor:String(c.valor),org:'Lectura IA · '+nombrePaso(v,r.paso),conf:c.conf,ia:true};}}
+ for(const r of iaDe(v,multi(v)?v.vehSel:null)){if(r.estado!=='ok')continue;
+  if(r.porCampo&&typeof r.porCampo==='object'){const c=r.porCampo[k];if(!c)continue;const pn='Lectura IA · '+nombrePaso(v,r.paso);   /* V7j · SQL 189 */
+   if(Array.isArray(c.valor))return {valor:c.valor.slice(),org:pn,conf:c.conf,ia:true};
+   if(!c.derivado&&(c.dudoso||(c.conf||0)<60))return {valor:'',org:'',sugerida:String(c.valor),confSug:c.conf};return {valor:String(c.valor),org:pn,conf:c.derivado?100:c.conf,ia:true};}
+  for(const ck in (r.campos||{})){if(IA_CAMPO[ck]!==k)continue;const c=r.campos[ck];if(c.dudoso||(c.conf||0)<60)return {valor:'',org:'',sugerida:String(c.valor),confSug:c.conf};return {valor:String(c.valor),org:'Lectura IA · '+nombrePaso(v,r.paso),conf:c.conf,ia:true};}}
  return {valor:'',org:''};}
 function nombrePaso(v,pid){const p=plantDe(v).pasos.find(x=>x.id===pid);return p?p.n:pid;}
 function completarB(v,F){seccionesB(v).forEach(s=>s.camposB.forEach(c=>{if(!(c.k in F))F[c.k]=preB(v,c.k);}));}
@@ -355,6 +366,7 @@ function conFilasB(k,F,v){try{const G=grDe(v)||{};if(G.extras&&G.extras.key===k)
  else if(c.t==='Texto largo')ctl='<textarea rows="3" style="width:100%;box-sizing:border-box;font:inherit" data-k="'+esc(c.k)+'" oninput="setB(this.dataset.k,this.value)">'+esc(x.valor||'')+'</textarea>';
  else if(c.t==='Fecha')ctl='<input type="date" data-k="'+esc(c.k)+'" value="'+esc(x.valor||'')+'" onchange="setB(this.dataset.k,this.value,1)">';
  else ctl='<input '+(c.t==='Número'||c.t==='Moneda'?'inputmode="decimal" ':'')+'data-k="'+esc(c.k)+'" value="'+esc(x.valor||'')+'" oninput="setB(this.dataset.k,this.value)">';
+ {const UB=(S.par||{}).ubicacion||{};if(Array.isArray(UB.campos)&&UB.campos.indexOf(c.k)>=0)ctl+='<button type="button" class="btn btn2" style="width:auto;margin:6px 0 0;padding:6px 12px;min-height:0" data-k="'+esc(c.k)+'" onclick="ubicarB(this)">'+esc(UB.boton||'Registrar esta ubicación del dispositivo')+'</button>';}   /* V7j · SQL 189 */
  const cfl=conflictoB(x),pend=!cfl&&!vacioB(x)&&!x.ok&&(x.sol!=null||(x.ia&&(x.conf||0)<90));
  const conf=cfl?'<div class="difB"><div><span>Solicitud</span><b>'+esc(x.sol)+'</b></div><div><span>'+esc(x.leidaDe||'Lectura IA')+'</span><b>'+esc(x.leida)+'</b></div><button class="btn btn2" data-k="'+esc(c.k)+'" onclick="abrirResolver(this.dataset.k)">Resolver</button></div>':pend?'<div style="display:flex;gap:6px;margin-top:6px"><button class="btn btn2" style="width:auto;margin:0;padding:6px 12px;min-height:0" data-k="'+esc(c.k)+'" onclick="confirmarCampo(this.dataset.k)">Confirmar</button><span class="mut sm" style="align-self:center">o corrige el valor</span></div>':'';
  const sug=x.sugerida&&vacioB(x)?'<div class="org conf">Lectura poco confiable ('+x.confSug+' %): '+esc(x.sugerida)+' <button class="btn3" style="padding:0;color:var(--p)" data-k="'+esc(c.k)+'" onclick="usarSugerida(this.dataset.k)">Usar y revisar</button></div>':'';
@@ -362,6 +374,19 @@ function conFilasB(k,F,v){try{const G=grDe(v)||{};if(G.extras&&G.extras.key===k)
 /* V7f.6: el buscador acepta solo una opción de la lista (sin importar mayúsculas ni tildes) */
 const normB=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function setBLista(el){const k=el.dataset.k,dl=document.getElementById(el.getAttribute('list')),ops=dl?Array.from(dl.options).map(o=>o.value):[],t=normB(el.value);if(!t){setB(k,'',1);return;}const m=ops.find(o=>normB(o)===t)||(ops.filter(o=>normB(o).indexOf(t)===0).length===1?ops.find(o=>normB(o).indexOf(t)===0):null);if(m){el.value=m;setB(k,m,1);}else{toast('Elige una opción de la lista');const ant=(VA().form[k]||{}).valor||'';el.value=ant;}}
+/* V7j · SQL 189: «Registrar esta ubicación del dispositivo»: la ubicación del celular → cantón (OpenStreetMap) → la opción del catálogo del campo; queda editable */
+async function ubicarB(el){const k=el.dataset.k,v=VA();if(!v)return;const UB=(S.par||{}).ubicacion||{};let c=null;seccionesB(v).forEach(s0=>(s0.camposB||[]).forEach(x=>{if(x.k===k)c=x;}));if(!c)return;
+ const sinPer=UB.sinPermiso||'Activa la ubicación del celular para usar este botón.';if(!navigator.geolocation){toast(sinPer);return;}
+ const t0=el.textContent;el.disabled=true;el.textContent=UB.buscando||'Buscando el cantón…';const fin=()=>{el.disabled=false;el.textContent=t0;};
+ let pos=null;try{pos=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:true,timeout:15000,maximumAge:60000}));}catch(e){fin();toast(sinPer);return;}
+ const la=pos.coords.latitude,ln=pos.coords.longitude;MIPOS=[la,ln];let nom=[];
+ try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=12&accept-language=es&lat='+la+'&lon='+ln,{headers:{Accept:'application/json'}});const x=r.ok?await r.json():null,a=(x&&x.address)||{};
+  nom=[a.city,a.town,a.municipality,a.county,a.village,a.city_district,a.state_district].filter(Boolean);}catch(e){}
+ const F=VA().form||{},ops=opsB(c,F)||[],limpia=t=>normB(String(t).replace(/^(cant[oó]n|distrito metropolitano de|municipio de|municipio)\s+/i,''));let m=null;
+ for(const n of nom){const t=limpia(n);if(!t)continue;m=ops.find(o=>normB(o)===t)||ops.find(o=>normB(o).length>=4&&(normB(o).indexOf(t)===0||t.indexOf(normB(o))===0));if(m)break;}
+ if(!m&&!ops.length&&nom.length)m=String(nom[0]);
+ fin();if(!m){toast(UB.sinCanton||'No se reconoció el cantón: elígelo de la lista.');return;}
+ const ant=F[k]||{};F[k]={valor:m,org:'Ubicación del dispositivo',ok:true,sol:ant.sol,punto:[+la.toFixed(6),+ln.toFixed(6)]};guardar();pintar();toast(m);}
 function setB(k,val,repintar){const F=VA().form,ant=F[k]||{};F[k]={valor:val,org:ant.sol&&val!==ant.sol?'Corregido en campo':'Inspector',ok:true,res:true,sol:ant.sol,leida:ant.leida,leidaDe:ant.leidaDe};
  if(k==='veh_marca'&&F.veh_modelo&&repintar&&val!==ant.valor)F.veh_modelo={valor:'',org:'',sol:(F.veh_modelo||{}).sol};guardar();if(repintar)pintar();}
 function setBtn(el){setB(el.dataset.k,el.dataset.v,1);}
@@ -417,15 +442,24 @@ async function leerIA(it){const v=S.vis.find(x=>x.id===it.vis);if(!v)return 'ok'
  if(!res||typeof res!=='object'){if(/no tiene un lector/i.test(err)){delete S.lectIA[key];guardar();repintarVisita();return 'ok';}
   if(/temporal|504|tiempo|Failed to send/i.test(err)&&(it.n=(it.n||0)+1)<3){S.lectIA[key]={estado:'espera',t:Date.now()};guardar();return 'red';}
   S.lectIA[key]={estado:'error',msg:/3 veces/.test(err)?err:'No se pudo leer en el celular: el Back-office la leerá al recibirla',t:Date.now()};guardar();repintarVisita();return 'ok';}
- S.lectIA[key]={estado:'ok',campos:res.campos||{},coincide:res.coincide!==false,doc:res.documento_detectado||'',t:Date.now()};
+ S.lectIA[key]={estado:'ok',campos:res.campos||{},coincide:res.coincide!==false,doc:res.documento_detectado||'',lector:res.lector||'',t:Date.now()};
  if(Object.keys(res.campos||{}).length)try{await SB.rpc('inspector_lectura',{p_visita:it.vis,p_id_cliente:it.fidc,p_lectura:res});}catch(e){}   /* V7f: una lectura sin datos no se registra: la vuelve a leer el Back-office */
- aplicarIA(v,it.rid,it.paso,res.campos||{});guardar();repintarVisita();return 'ok';}
-function aplicarIA(v,rid,paso,campos){let F=null;if(multi(v)){F=rid===v.vehSel?v.form:((v.vehs||{})[rid]||{}).form;}else F=v.form;if(!F)return;const pn='Lectura IA · '+nombrePaso(v,paso);
- Object.keys(campos).forEach(ck=>{const t=[IA_CAMPO[ck],IA_LOCAL[ck]].find(x=>x&&(x in F));if(!t)return;const c=campos[ck],val=String(c.valor),act=F[t]||{};
+ if(Object.keys(res.campos||{}).length)try{const pc=await SB.rpc('inspector_lectura_campos',{p_visita:it.vis,p_riesgo:it.rid||((v.bienes||[])[0]||{}).id||'',p_paso:it.paso,p_lectura:res});
+  if(pc&&pc.data&&pc.data.ok&&pc.data.porCampo&&typeof pc.data.porCampo==='object')S.lectIA[key].porCampo=pc.data.porCampo;}catch(e){}   /* V7j · SQL 189: el campo del formulario lo decide la base */
+ aplicarIA(v,it.rid,it.paso,res.campos||{},S.lectIA[key].porCampo);guardar();repintarVisita();return 'ok';}
+function aplicarIA(v,rid,paso,campos,pc){let F=null;if(multi(v)){F=rid===v.vehSel?v.form:((v.vehs||{})[rid]||{}).form;}else F=v.form;if(!F)return;const pn='Lectura IA · '+nombrePaso(v,paso);
+ /* V7j · SQL 189: con porCampo de la base, cada valor va a su campo del formulario (con su catálogo y opciones); sin él, la tabla fija */
+ if(pc&&typeof pc==='object'&&Object.keys(pc).length){Object.keys(pc).forEach(t=>{if(!(t in F))return;const c=pc[t]||{},act=F[t]||{};
+   if(Array.isArray(c.valor)){if(vacioB(act)||String(act.org||'').indexOf('Lectura IA')===0)F[t]={valor:c.valor.slice(),org:pn,conf:c.conf,ia:true};return;}
+   aplicarUno(F,t,{valor:c.valor,conf:c.derivado?100:c.conf,dudoso:!!c.dudoso},pn);});
+  /* lo que la base no mapea (p. ej., la placa local de la foto) sigue por la tabla fija */
+  Object.keys(campos).forEach(ck=>{const t=IA_LOCAL[ck];if(t&&(t in F)&&!(t in pc))aplicarUno(F,t,campos[ck],pn);});return;}
+ Object.keys(campos).forEach(ck=>{const t=[IA_CAMPO[ck],IA_LOCAL[ck]].find(x=>x&&(x in F));if(!t)return;aplicarUno(F,t,campos[ck],pn);});}
+function aplicarUno(F,t,c,pn){{const val=String(c.valor),act=F[t]||{};
   if(act.ok){if(act.sol!=null&&!act.res&&!c.dudoso&&(c.conf||0)>=60&&!iguales(val,act.valor))F[t]=Object.assign({},act,{ok:false,leida:val,conf:c.conf,leidaDe:pn+' · '+c.conf+' %'});return;}
   if(c.dudoso||(c.conf||0)<60){if(vacioB(act))F[t]=Object.assign({},act,{sugerida:val,confSug:c.conf});return;}
   if(act.sol){F[t]=Object.assign({},act,iguales(val,act.sol)?{leida:val,conf:c.conf,leidaDe:pn+' · '+c.conf+' %'}:{leida:val,conf:c.conf,leidaDe:pn+' · '+c.conf+' %',org:'Solicitud · lectura distinta ('+val+')'});return;}
-  if(vacioB(act)||String(act.org||'').indexOf('Lectura IA')===0)F[t]={valor:val,org:pn,conf:c.conf,ia:true};});}
+  if(vacioB(act)||String(act.org||'').indexOf('Lectura IA')===0)F[t]={valor:val,org:pn,conf:c.conf,ia:true};}}
 function normX(x){return String(x==null?'':x).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Z0-9]/g,'');}
 function lecturaCard(v){if(!lecturaCel())return '';const L=iaDe(v,multi(v)?v.vehSel:null).sort((a,b)=>(a.t||0)-(b.t||0));if(!L.length)return '';const sol={placa:v.placa,marca:v.marca,modelo:v.modelo,anio_modelo:v.anio};
  const vinMat=(L.find(r=>r.estado==='ok'&&r.campos&&r.campos.vin&&/matricula/.test(r.paso))||{campos:{}}).campos.vin;
