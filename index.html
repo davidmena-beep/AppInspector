@@ -158,6 +158,7 @@ h1{font-size:23px;margin:2px 0 4px;line-height:1.2;letter-spacing:-.2px}h2{font-
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 // ====== SIRIUS · App del inspector (réplica funcional · DEC-173 y DEC-174) ======
+// 14/12/2026 · V8.2: «Cerrar sesión» en «Yo» (con cambios sin enviar, primero «Enviar ahora»).
 // 14/12/2026 · V8.1 (SQL 210 y 211): la ubicación se reconoce por la composición del bien (nunca cae en el recorrido de vehículos); sin campos «En campo», aviso y «Volver a cargar el formulario»;
 //   latitud y longitud de Ubicación con el punto GPS del predio; sin foto «Vista satelital» (la da el mapa); punto de Coordinación en el mapa y aviso V11.
 // 14/12/2026 · V8 · RG-4 (SQL 207 a 209): la visita de una ubicación (Ramos Técnicos y Generales): secciones por ramo, campos clave en campo, estructuras y linderos que se repiten, extintores y fotos por sección y por estructura (inspector_enviar_ubicacion);
@@ -1430,6 +1431,16 @@ async function procUbi(it, v) {
     if (r2.error) throw r2.error; var U2 = ubU(v, it.rid), d = r2.data || {};
     if (d.ok === false) { U2.enviado = null; U2.errEnvio = d.mensaje || 'Error al enviar'; if (v.st === 'cola') v.st = 'cur'; toast('No se envió la ubicación: ' + U2.errEnvio); return; }
     U2.recibido = Date.now(); if (d.visitaTerminada) v.st = 'term'; return; } }
+// V8.2 · «Cerrar sesión» visible en «Yo» (antes solo estaba dentro de «Modo prueba»). Con cambios sin enviar no se cierra: se perderían.
+function yoSesion() { if (MODO !== 'prueba') return ''; var n = (S.cola || []).length;
+  return '<div class="card" style="margin-top:16px"><b>Sesión</b><div class="mut sm" style="margin:2px 0 8px">' + esc((YO && YO.email) || '') + '</div>' +
+    (n ? '<p class="sm" style="margin:0 0 8px;color:var(--warn)">Tienes ' + n + (n === 1 ? ' cambio' : ' cambios') + ' sin enviar. Envíalos antes de cerrar la sesión: al cerrarla se borra lo guardado en este teléfono.</p><button class="btn" onclick="sync()">' + ic('send') + 'Enviar ahora</button>' : '') +
+    '<button class="btn btnr" onclick="cerrarSesionApp()">Cerrar sesión</button></div>'; }
+function cerrarSesionApp() { var n = (S.cola || []).length;
+  if (n) { toast('Primero envía ' + (n === 1 ? 'el cambio pendiente' : 'los ' + n + ' cambios pendientes')); return; }
+  if (!confirm('¿Cerrar la sesión en este teléfono? Para volver a entrar necesitas tu correo y tu contraseña.')) return;
+  SB.auth.signOut().then(function () { localStorage.removeItem(CLAVE); location.reload(); }); }
+(function () { var y0 = V.yo; V.yo = function () { var h = y0.apply(this, arguments), i = h.lastIndexOf('<details class="prueba"'); return i >= 0 ? h.slice(0, i) + yoSesion() + h.slice(i) : h + yoSesion(); }; })();
 
 // ====== V8 · RG-4b-app · 16/12/2026 · Predio y huellas en la app (SQL 206 a 208) ======
 // El inspector toma el punto con el GPS (con su precisión), dibuja el lote y la huella de cada estructura tocando las esquinas sobre la imagen
