@@ -209,6 +209,7 @@ h1{font-size:23px;margin:2px 0 4px;line-height:1.2;letter-spacing:-.2px}h2{font-
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 // ====== SIRIUS · App del inspector (réplica funcional · DEC-173 y DEC-174) ======
+// 22/12/2026 · V9.2: en iPhone, iPad y Safari el video de 360° y el de la visita se graban en MP4 (H.264), que se reproduce en cualquier navegador (el WebM VP9 de Safari no se reproducía en Chrome · caso 60067). En Android, igual que antes.
 // 19/12/2026 · V9.1 (SQL 235): el punto del predio también se busca por dirección (sirius-mapas v2.3, «Buscar») y se marca o arrastra en el mapa;
 //   precisión según el zoom, distancia a donde está el inspector y detalle del método (puntoDetalle) para el Back-office.
 // 19/12/2026 · V9.0.2: íconos con nombre nuevo (icono-v2-*.png) y fondo del color de inicio del manifiesto (#0b1a2a), para que Android y el navegador no usen el ícono guardado.
@@ -408,7 +409,7 @@ async function grabarVideoV7c(){if(vidAbierto)return;const v=VA();if(!v||!videoD
  const cerrar=()=>{try{if(rec&&rec.state!=='inactive')rec.stop();}catch(e){}if(st)st.getTracks().forEach(t=>t.stop());clearInterval(tick);div.remove();vidAbierto=false;};
  div.querySelector('#vx').onclick=cerrar;
  try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});vid.srcObject=st;}catch(e){cerrar();toast('No se pudo abrir la cámara');return;}
- const tipo=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(x))||'';
+ const tipo=tipoVideo();
  bt.onclick=()=>{if(!rec){partes=[];rec=new MediaRecorder(st,tipo?{mimeType:tipo,videoBitsPerSecond:1600000}:{videoBitsPerSecond:1600000});rec.ondataavailable=e=>{if(e.data&&e.data.size)partes.push(e.data);};
    rec.onstop=async()=>{clearInterval(tick);const seg=Math.round((Date.now()-t0)/1000),blob=new Blob(partes,{type:(rec.mimeType||tipo||'video/webm').split(';')[0]});if(st)st.getTracks().forEach(t=>t.stop());div.remove();vidAbierto=false;
     if(seg<8){toast('El video es muy corto: graba una vuelta completa (al menos 15 segundos)');return;}await guardarVideo(v,blob,seg);};
@@ -1131,7 +1132,7 @@ async function camaraFoto(pid){if(camAbierta)return;camAbierta=true;const v=VA()
  function pintarRec(){const s=Math.round((Date.now()-t0V)/1000),g=vuelta==null?null:Math.min(360,Math.abs(Math.round(vuelta))),pc=g==null?0:g/360,R=14,C=2*Math.PI*R;
   ri.style.display='flex';ri.innerHTML='<span class="pt"></span><span>'+s+' s</span>'+(g==null?'':'<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="'+R+'" fill="none" stroke="#ffffff44" stroke-width="4"/><circle cx="17" cy="17" r="'+R+'" fill="none" stroke="#3ddc97" stroke-width="4" stroke-linecap="round" stroke-dasharray="'+(C*pc).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 17 17)"/></svg><span>Vuelta '+g+'°</span>');if(s>=MAXV&&recV&&recV.state==='recording')recV.stop();}
  if(p.video){div.querySelector('#csh').setAttribute('aria-label','Grabar');div.querySelector('#csh').onclick=()=>{if(recV&&recV.state==='recording'){recV.stop();return;}
-   const tipo=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(x))||'';
+   const tipo=tipoVideo();
    try{recV=new MediaRecorder(stream,tipo?{mimeType:tipo,videoBitsPerSecond:1600000}:{videoBitsPerSecond:1600000});}catch(e){toast('Este celular no permite grabar video desde la app');return;}
    partesV=[];vuelta=0;rumbo=null;addEventListener('deviceorientation',brujula);recV.ondataavailable=e=>{if(e.data&&e.data.size)partesV.push(e.data);};
    recV.onstop=async()=>{removeEventListener('deviceorientation',brujula);const seg=Math.round((Date.now()-t0V)/1000),gr=vuelta==null?null:Math.abs(Math.round(vuelta)),blob=new Blob(partesV,{type:(recV.mimeType||tipo||'video/webm').split(';')[0]});recV=null;cerrar();
@@ -1140,6 +1141,12 @@ async function camaraFoto(pid){if(camAbierta)return;camAbierta=true;const v=VA()
   return;}
  div.querySelector('#csh').onclick=()=>disparar(false);div.querySelector('#cig').onclick=()=>disparar(true);}
 // La foto queda registrada de inmediato (estado y miniatura); la imagen completa y el GPS se guardan después sin bloquear.
+/* V9.2 · 22/12/2026: el formato del video. En iPhone, iPad y Safari se graba MP4 (H.264): el WebM VP9 que graba Safari no se reproduce en Chrome
+   (caso 60067, «video decode error»). En Android y Chrome sigue igual: WebM VP9 → VP8 → WebM → MP4. */
+function tipoVideo(){const R=window.MediaRecorder;if(!R||!R.isTypeSupported)return '';const ua=navigator.userAgent||'';
+ const apple=/iP(hone|ad|od)/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)||(/Safari\//.test(ua)&&!/Chrome|Chromium|CriOS|FxiOS|Android|Edg/.test(ua));
+ const L=apple?['video/mp4;codecs=avc1.42E01F','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8','video/webm']:['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'];
+ return L.find(x=>{try{return R.isTypeSupported(x);}catch(e){return false;}})||'';}
 const FOTOMEM={};
 async function guardarFoto(p,c,url,val){const v=VA();FOTOMEM[fk(v,p.id)]=url;let mini=null;try{const m=document.createElement('canvas'),k=120/Math.max(c.width,c.height);m.width=Math.round(c.width*k);m.height=Math.round(c.height*k);m.getContext('2d').drawImage(c,0,0,m.width,m.height);mini=m.toDataURL('image/jpeg',.6);}catch(e){}
  const pos=await new Promise(ok=>{if(!navigator.geolocation)return ok(null);let hecho=false;const fin=x=>{if(!hecho){hecho=true;ok(x);}};setTimeout(()=>fin(null),3500);navigator.geolocation.getCurrentPosition(x=>fin([+x.coords.latitude.toFixed(5),+x.coords.longitude.toFixed(5),Math.round(x.coords.accuracy)]),()=>fin(null),{enableHighAccuracy:true,timeout:3500,maximumAge:60000});});
